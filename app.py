@@ -12,22 +12,9 @@ app = Flask(__name__)
 # Each dictionary represents a class with its details.
 
 
-@app.route('/test/reset_data', methods=['POST'])
-def reset_test_data():
-    """
-    POST /test/reset_data
-    Resets the in-memory 'classes' and 'bookings' data to their initial state.
-    This endpoint is intended for testing and development environments only
-    to ensure a clean state between test runs. DO NOT use in production.
-    """
-    global classes, bookings # Declare global to modify the module-level lists
-    
-    # Re-initialize classes with fresh data
-    # Ensuring datetime objects are converted to ISO format as in the initial setup
-    from datetime import datetime, timedelta
-    import uuid
-
-    classes = [
+def _seed_data():
+    """Build the initial in-memory classes and an empty bookings list."""
+    seeded_classes = [
         {
             "id": str(uuid.uuid4()),
             "name": "Sunrise Yoga & Meditation",
@@ -61,10 +48,23 @@ def reset_test_data():
             "available_slots": 14
         }
     ]
-    
-    # Clear bookings
-    bookings = []
+    return seeded_classes, []
 
+
+# Seed the data when the module loads, so GET /classes works on a fresh start.
+classes, bookings = _seed_data()
+
+
+@app.route('/test/reset_data', methods=['POST'])
+def reset_test_data():
+    """
+    POST /test/reset_data
+    Resets the in-memory 'classes' and 'bookings' data to their initial state.
+    This endpoint is intended for testing and development environments only
+    to ensure a clean state between test runs. DO NOT use in production.
+    """
+    global classes, bookings  # Declare global to modify the module-level lists
+    classes, bookings = _seed_data()
     return jsonify({"message": "In-memory data reset successfully for testing."}), 200
 
 
@@ -90,7 +90,7 @@ def book_a_fitness_class():
     Validates slot availability and decrements 'available_slots' upon successful booking.
     """
     # Attempt to parse the incoming request body as JSON.
-    request_data = request.get_json()
+    request_data = request.get_json(silent=True)
 
     # Validate if the request body is present and in JSON format.
     if not request_data:

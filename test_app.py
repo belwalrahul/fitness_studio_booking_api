@@ -1,11 +1,31 @@
 # test_app.py
 import pytest
-import requests
-import json
-from app import app 
+from app import app
 
-# Base URL for the Flask application
-BASE_URL = "http://127.0.0.1:5000"
+# Use Flask's built-in test client, so `pytest` works without a running server.
+client = app.test_client()
+
+
+class _Response:
+    """Small wrapper so the tests can keep using response.json()."""
+    def __init__(self, resp):
+        self.status_code = resp.status_code
+        self._resp = resp
+
+    def json(self):
+        return self._resp.get_json()
+
+
+class _Requests:
+    def get(self, path):
+        return _Response(client.get(path))
+
+    def post(self, path, json=None):
+        return _Response(client.post(path, json=json))
+
+
+requests = _Requests()
+BASE_URL = ""
 
 @pytest.fixture(autouse=True)
 def reset_data_before_each_test():
@@ -198,3 +218,19 @@ def test_get_client_bookings_by_email_missing_param():
     response = requests.get(f"{BASE_URL}/bookings") # No client_email param
     assert response.status_code == 400
     assert "Please provide a 'client_email'" in response.json().get("error")
+
+def test_classes_available_on_fresh_start():
+    """GET /classes must work before any reset call (regression test)."""
+    import importlib
+    import app as app_module
+    fresh = importlib.reload(app_module)
+    response = fresh.app.test_client().get("/classes")
+    assert response.status_code == 200
+    assert len(response.get_json()) > 0
+
+
+def test_book_with_non_json_body_returns_400():
+    """A non-JSON body should get a clear 400 JSON error, not an HTML page."""
+    response = client.post("/book", data="not json", content_type="text/plain")
+    assert response.status_code == 400
+    assert "valid JSON" in response.get_json().get("error")
